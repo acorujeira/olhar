@@ -1,0 +1,24 @@
+# Site data stays out of the repo
+data/
+sites/*/
+!sites/example/
+*.gpkg
+*.gpkg-*
+*.tif
+*.tiff
+*.npy
+*.npz
+*.pkl
+*.laz
+*.las
+*.copc.laz
+*.qgz
+*.qgs
+*.pdf
+*.3dm
+*.kmz
+*.png
+*.pgw
+*.aux.xml
+__pycache__/
+.DS_Store
