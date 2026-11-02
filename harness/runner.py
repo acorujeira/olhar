@@ -5,11 +5,11 @@ import os
 import time
 import traceback
 
-from .stages import terrain
+from .stages import hydrology, terrain
 from .status import Status
 
-STAGES = {"terrain": terrain}
-ORDER = ["terrain"]
+STAGES = {"terrain": terrain, "hydrology": hydrology}
+ORDER = ["terrain", "hydrology"]
 
 
 def _key(site, mod):
