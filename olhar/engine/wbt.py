@@ -1,13 +1,19 @@
-"""Thin wrapper around the WhiteboxTools command-line program (installed in the pixi env)."""
+"""Thin wrapper around the WhiteboxTools command-line program.
+
+Looks for OLHAR_WBT (set by the QGIS plugin, which can download WhiteboxTools), then PATH (pixi env)."""
 import os
 import shutil
 import subprocess
 
 
 def exe():
+    p = os.environ.get("OLHAR_WBT")
+    if p and os.path.isfile(p):
+        return p
     p = shutil.which("whitebox_tools")
     if not p:
-        raise RuntimeError("whitebox_tools not found on PATH (run through `pixi run`)")
+        raise RuntimeError("WhiteboxTools not found: set OLHAR_WBT, put whitebox_tools on PATH, "
+                           "or let the Olhar plugin download it")
     return p
 
 

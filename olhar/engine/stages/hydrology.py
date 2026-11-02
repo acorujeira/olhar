@@ -23,7 +23,8 @@ ogr.UseExceptions()
 NAME = "hydrology"
 VERSION = 1
 DEFAULTS = {
-    "extent": "dtm",              # "dtm" = whole DTM coverage, "window" = site analysis window
+    "extent": "buffer",           # "buffer" = window grown by buffer_m (within the DTM), "dtm" = whole DTM, "window"
+    "buffer_m": 500,
     "breach_dist_cells": 200,
     "stream_threshold_m2": 5000,  # drainage lines start where 0.5 ha drains to a cell
     "inflows": [],                # [{name, x, y}] in the site CRS
@@ -55,7 +56,7 @@ def outputs(site):
     return [p["flow_acc_m2"], p["wetness"], p["hand"], p["gpkg"], p["quicklook"]]
 
 
-def _extent(site, mode):
+def _extent(site, mode, buffer_m=500):
     if mode == "window":
         return site.window
     xs, ys = [], []
@@ -65,8 +66,12 @@ def _extent(site, mode):
         xs += [gt[0], gt[0] + ds.RasterXSize * gt[1]]
         ys += [gt[3], gt[3] + ds.RasterYSize * gt[5]]
     r = site.res
-    return (math.floor(min(xs) / r) * r, math.floor(min(ys) / r) * r,
-            math.ceil(max(xs) / r) * r, math.ceil(max(ys) / r) * r)
+    ext = (math.floor(min(xs) / r) * r, math.floor(min(ys) / r) * r,
+           math.ceil(max(xs) / r) * r, math.ceil(max(ys) / r) * r)
+    if mode == "buffer":
+        w, b = site.window, float(buffer_m)
+        ext = (max(ext[0], w[0] - b), max(ext[1], w[1] - b), min(ext[2], w[2] + b), min(ext[3], w[3] + b))
+    return ext
 
 
 def _plain_tif(path, arr, gt, wkt, nodata=NODATA, dtype=gdal.GDT_Float32):
@@ -86,7 +91,7 @@ def run(site, st):
     p = _paths(site)
     os.makedirs(p["work"], exist_ok=True)
     res = site.res
-    ext = _extent(site, T["extent"])
+    ext = _extent(site, T["extent"], T.get("buffer_m", 500))
 
     st.step(f"DTM for flow routing ({T['extent']} extent)", 0.03)
     vrt = gdal.BuildVRT("/vsimem/_h.vrt", site.dtm)

@@ -1,0 +1,16 @@
+[general]
+name=Olhar
+qgisMinimumVersion=3.28
+qgisMaximumVersion=4.99
+supportsQt6=True
+description=Read a piece of land: terrain, water, canopy and planting opportunity from open LiDAR and terrain data.
+about=Olhar turns open terrain data and your own field records into maps of how a piece of land works: where water goes, what grows, what could grow where. It gives the reading and leaves the design to people.
+    Choose a boundary and a terrain model, press Run, and watch the layers arrive. The analysis runs in a separate process, so QGIS stays responsive and a failed stage cannot crash it. Water analysis uses WhiteboxTools, which Olhar can download on first use.
+    Made at A Corujeira, an off-grid land project in northern Portugal.
+version=0.1.0
+author=A Corujeira
+email=noreply@acorujeira.pt
+tags=landscape, regenerative, permaculture, agroforestry, hydrology, terrain, lidar, catchment, wetness, analysis
+experimental=True
+deprecated=False
+hasProcessingProvider=no

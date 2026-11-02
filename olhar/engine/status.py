@@ -31,6 +31,7 @@ class Status:
             "stage": None,
             "step": None,
             "progress": 0.0,
+            "pid": os.getpid(),
             "window": list(site.window),
             "crs": site.crs,
             "stages_done": [],

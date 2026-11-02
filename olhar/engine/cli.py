@@ -1,4 +1,5 @@
 import argparse
+import signal
 import json
 import os
 import sys
@@ -7,8 +8,13 @@ from .config import load
 from .runner import ORDER, run
 
 
+def _stop(signum, frame):
+    raise KeyboardInterrupt
+
+
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="harness", description="Land reading harness")
+    signal.signal(signal.SIGTERM, _stop)
+    ap = argparse.ArgumentParser(prog="olhar", description="Olhar: read a piece of land")
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("run", help="run the analysis for a site")
     r.add_argument("site", help="path to site.yaml")

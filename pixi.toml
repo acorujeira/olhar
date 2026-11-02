@@ -1,5 +1,5 @@
 [workspace]
-name = "land-reading"
+name = "olhar"
 description = "Reproducible landscape analysis for regenerative land design"
 channels = ["conda-forge"]
 platforms = ["osx-arm64", "linux-64"]
@@ -17,5 +17,5 @@ pdal = "*"
 python-pdal = "*"
 
 [tasks]
-run = "python -m harness run"
-status = "python -m harness status"
+run = "python -m olhar.engine run"
+status = "python -m olhar.engine status"

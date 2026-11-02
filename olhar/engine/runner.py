@@ -37,6 +37,8 @@ def run(site, stages=None, force=False):
             if not force and state.get(name) == key and all(os.path.exists(o) for o in outs):
                 st.log(f"[{name}] up to date, skipped")
                 continue
+            state.pop(name, None)  # a stage stopped half-way must rerun next time
+            json.dump(state, open(state_path, "w"), indent=1)
             st.set(stage=name, step="start", progress=0.0)
             t = time.time()
             mod.run(site, st)
@@ -48,6 +50,10 @@ def run(site, stages=None, force=False):
         st.set(state="done", stage=None, step=None, progress=1.0)
         st.log("run finished")
         return True
+    except KeyboardInterrupt:
+        st.set(state="stopped")
+        st.log("stopped")
+        return False
     except Exception as e:
         st.set(state="failed", error=f"{type(e).__name__}: {e}")
         st.log("FAILED: " + traceback.format_exc().strip().splitlines()[-1])

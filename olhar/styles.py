@@ -1,6 +1,6 @@
 """Display styles keyed by the manifest's style name. Light, sketchable defaults.
 
-A QML file in the repo's styles/ folder with the same name takes priority, so styles can be
+A QML file in the plugin's styles/ folder with the same name takes priority, so styles can be
 tuned in QGIS and saved there without touching code.
 """
 import os
@@ -11,7 +11,7 @@ from qgis.core import (QgsColorRampShader, QgsFillSymbol, QgsLineSymbol, QgsMark
                        QgsSymbolLayer, QgsTextFormat, QgsVectorLayerSimpleLabeling)
 from qgis.PyQt.QtGui import QColor, QFont
 
-QML_DIR = os.path.normpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "styles"))
+QML_DIR = os.path.join(os.path.dirname(os.path.realpath(__file__)), "styles")
 
 SLOPE = [(1, "#f4f1de", "under 5%"), (2, "#e9e3bf", "5 to 10%"), (3, "#d9c79a", "10 to 20%"),
          (4, "#c9a26b", "20 to 30%"), (5, "#b5714a", "30 to 50%"), (6, "#8c3b2e", "over 50%")]
