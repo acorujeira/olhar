@@ -14,14 +14,14 @@ import os
 import numpy as np
 from osgeo import gdal, ogr, osr
 
-from .. import wbt
+from .. import burn, wbt
 from ..grid import NODATA, read, write_cog
 
 gdal.UseExceptions()
 ogr.UseExceptions()
 
 NAME = "hydrology"
-VERSION = 1
+VERSION = 2
 DEFAULTS = {
     "extent": "buffer",           # "buffer" = window grown by buffer_m (within the DTM), "dtm" = whole DTM, "window"
     "buffer_m": 500,
@@ -29,6 +29,8 @@ DEFAULTS = {
     "stream_threshold_m2": 5000,  # drainage lines start where 0.5 ha drains to a cell
     "inflows": [],                # [{name, x, y}] in the site CRS
     "snap_m": 3.0,
+    "snap_min_m2": 500,           # snap inflow points to the nearest cell with at least this much draining to it
+    "flow_paths": [],             # [{path, layer?, names?, depth_m?, snap_m?}] lines seen carrying water
     "storm_mm": 50,
     "rain_mm_yr": [1800, 2500],
 }
@@ -36,7 +38,8 @@ GROUP = "Water"
 
 
 def inputs(site):
-    return list(site.dtm)
+    T = site.section(NAME, DEFAULTS)
+    return list(site.dtm) + [site.p(fp["path"]) for fp in (T.get("flow_paths") or [])]
 
 
 def _paths(site):
@@ -103,6 +106,13 @@ def run(site, st):
     gdal.Unlink("/vsimem/_h.vrt")
     z, zmask, gt, wkt = read(p["dtm"])
     st.log(f"  {z.shape[1]} x {z.shape[0]} cells ({(ext[2]-ext[0]):.0f} x {(ext[3]-ext[1]):.0f} m)")
+    lines = burn.read_lines(site, T.get("flow_paths"))
+    if lines:
+        st.step(f"known flow paths ({len(lines)} line(s)) cut into the DTM", 0.06)
+        zb = np.where(zmask, NODATA, z)
+        burned = burn.burn(zb, zmask, gt, lines, log=st.log)
+        _plain_tif(p["dtm"], zb.astype("float32"), gt, wkt)
+        z = np.where(zmask, np.nan, zb)
 
     wd = p["work"]
     st.step("breach depressions (least cost)", 0.1)
@@ -226,9 +236,16 @@ def _catchments(out, srs, inflows, acc, zmask, gt, wkt, p, T, st):
         name = str(inf.get("name", k + 1))
         x, y = float(inf["x"]), float(inf["y"])
         i0, j0 = int((y - gt[3]) / gt[5]), int((x - gt[0]) / gt[1])
-        sub = acc[max(0, i0 - r):i0 + r + 1, max(0, j0 - r):j0 + r + 1]
-        di, dj = np.unravel_index(np.nanargmax(sub), sub.shape)
-        i, j = max(0, i0 - r) + di, max(0, j0 - r) + dj
+        a0, b0 = max(0, i0 - r), max(0, j0 - r)
+        sub = acc[a0:i0 + r + 1, b0:j0 + r + 1]
+        ii, jj = np.mgrid[a0:a0 + sub.shape[0], b0:b0 + sub.shape[1]]
+        d2 = (ii - i0) ** 2 + (jj - j0) ** 2
+        ok = np.nan_to_num(sub, nan=0) >= float(T.get("snap_min_m2", 500))
+        if ok.any():
+            di, dj = np.unravel_index(np.argmin(np.where(ok, d2, 1e9)), sub.shape)
+        else:
+            di, dj = np.unravel_index(np.nanargmax(sub), sub.shape)
+        i, j = a0 + di, b0 + dj
         sx, sy = gt[0] + (j + 0.5) * gt[1], gt[3] + (i + 0.5) * gt[5]
         pp = os.path.join(p["work"], f"pp_{k}.shp")
         if os.path.exists(pp):
