@@ -9,7 +9,7 @@ from qgis.core import (QgsColorRampShader, QgsFillSymbol, QgsLineSymbol, QgsMark
                        QgsPalettedRasterRenderer, QgsPalLayerSettings, QgsProperty, QgsRasterLayer,
                        QgsRasterShader, QgsSingleBandPseudoColorRenderer, QgsSingleSymbolRenderer,
                        QgsSymbolLayer, QgsTextFormat, QgsVectorLayerSimpleLabeling)
-from qgis.PyQt.QtGui import QColor, QFont
+from qgis.PyQt.QtGui import QColor, QFont, QPainter
 
 QML_DIR = os.path.join(os.path.dirname(os.path.realpath(__file__)), "styles")
 
@@ -19,8 +19,16 @@ TPI = [(1, "#5b8fb9", "valley"), (2, "#ffffff00", "slope / flat"), (3, "#c48a3a"
 WATER = "#2f6f9f"
 
 
+def _qc(c):
+    """'#rrggbb' or '#rrggbbaa' (CSS order; Qt alone would read 8 digits as #aarrggbb)."""
+    c = c.lstrip("#")
+    if len(c) == 8:
+        return QColor(int(c[0:2], 16), int(c[2:4], 16), int(c[4:6], 16), int(c[6:8], 16))
+    return QColor("#" + c)
+
+
 def _paletted(layer, classes, opacity):
-    cl = [QgsPalettedRasterRenderer.Class(v, QColor(c), lab) for v, c, lab in classes]
+    cl = [QgsPalettedRasterRenderer.Class(v, _qc(c), lab) for v, c, lab in classes]
     layer.setRenderer(QgsPalettedRasterRenderer(layer.dataProvider(), 1, cl))
     layer.setOpacity(opacity)
 
@@ -29,7 +37,7 @@ def _ramp(layer, stops, opacity, discrete=False):
     """stops: [(value, '#rrggbbaa' or '#rrggbb', label)]"""
     sh = QgsColorRampShader()
     sh.setColorRampType(QgsColorRampShader.Type.Discrete if discrete else QgsColorRampShader.Type.Interpolated)
-    sh.setColorRampItemList([QgsColorRampShader.ColorRampItem(v, QColor(c), lab) for v, c, lab in stops])
+    sh.setColorRampItemList([QgsColorRampShader.ColorRampItem(v, _qc(c), lab) for v, c, lab in stops])
     rs = QgsRasterShader()
     rs.setRasterShaderFunction(sh)
     r = QgsSingleBandPseudoColorRenderer(layer.dataProvider(), 1, rs)
@@ -81,6 +89,16 @@ def apply(layer, style):
         elif style == "flow_acc":
             _ramp(layer, [(0, "#ffffff00", ""), (500, "#c6dbef", "0.05 ha"), (5000, "#6baed6", "0.5 ha"),
                           (50000, "#2171b5", "5 ha"), (500000, "#08306b", "50 ha")], 0.7)
+        elif style == "spreading_flow":
+            _ramp(layer, [(25, "#c6dbef00", ""), (80, "#9ecae178", "80 m²"), (300, "#6baed6b4", "300 m²"),
+                          (1000, "#3182bdd7", "0.1 ha"), (5000, "#08519cf0", "0.5 ha"), (30000, "#08306bff", "3 ha +")],
+                  1.0)
+            layer.setBlendMode(QPainter.CompositionMode.CompositionMode_Multiply)
+        elif style == "depth_to_water":
+            _ramp(layer, [(0.25, "#01665ed2", "under 0.25 m (wet)"), (0.5, "#35978faa", "0.25 to 0.5 m"),
+                          (1, "#80cdc182", "0.5 to 1 m (moist)"), (2, "#c7eae550", "1 to 2 m"),
+                          (1e9, "#ffffff00", "over 2 m (dry)")], 1.0, discrete=True)
+            layer.setBlendMode(QPainter.CompositionMode.CompositionMode_Multiply)
         elif style == "hillshade":
             layer.setOpacity(1.0)
         else:

@@ -9,7 +9,7 @@ import signal
 import subprocess
 
 from qgis.core import (Qgis, QgsApplication, QgsCoordinateReferenceSystem, QgsCoordinateTransform,
-                       QgsLayerTreeLayer, QgsProject, QgsRasterLayer, QgsRectangle, QgsSettings, QgsTask,
+                       QgsLayerTreeGroup, QgsLayerTreeLayer, QgsProject, QgsRasterLayer, QgsRectangle, QgsSettings, QgsTask,
                        QgsVectorLayer)
 from qgis.PyQt.QtCore import QProcess, QProcessEnvironment, Qt, QTimer, QUrl
 from qgis.PyQt.QtGui import QDesktopServices
@@ -407,6 +407,7 @@ class OlharDock(QDockWidget):
         g = top.findGroup(name)
         if g is None:
             g = top.addGroup(name)
+        _order_groups(top)
         return g
 
     def _place(self, e, path, mtime, old_id):
@@ -447,6 +448,7 @@ class OlharDock(QDockWidget):
         node = group.insertLayer(index, lyr)
         node.setItemVisibilityChecked(bool(visible))
         self.seen[e["key"]] = (mtime, lyr.id())
+        _sort_by_z(group)
 
     def _prune_empty(self):
         """Remove the old 'Live' group (from the first prototype) once its layers have been replaced."""
@@ -454,3 +456,43 @@ class OlharDock(QDockWidget):
         live = root.findGroup("Live")
         if live is not None and not live.findLayers():
             root.removeChildNode(live)
+
+
+def _sort_by_z(group):
+    """Keep layers in a group ordered by their olhar z (highest on top), so a replaced layer can't
+    stay above the layers it should sit under (e.g. an opaque hillshade over the water washes)."""
+    def z(ch):
+        lyr = ch.layer() if isinstance(ch, QgsLayerTreeLayer) else None
+        if lyr is None:
+            return None
+        return float(lyr.customProperty("olhar/z", lyr.customProperty("land_reading/z", 0)))
+    kids = list(group.children())
+    layers = [(z(ch), i, ch) for i, ch in enumerate(kids) if z(ch) is not None]
+    want = [ch for _, _, ch in sorted(layers, key=lambda t: (-t[0], t[1]))]
+    have = [ch for ch in kids if z(ch) is not None]
+    if want == have:
+        return
+    start = len(kids) - len(have)  # other nodes (subgroups) stay on top
+    for k, ch in enumerate(want):
+        clone = ch.clone()
+        group.insertChildNode(start + len(want) + k, clone)
+    for ch in have:
+        group.removeChildNode(ch)
+
+
+# Stage groups from top to bottom. Terrain holds the opaque hillshade, so it stays at the bottom and
+# the water washes (multiply blend) lie over it. Unknown groups go above Terrain in creation order.
+GROUP_ORDER = ["Water", "Terrain"]
+
+
+def _order_groups(top):
+    kids = [ch for ch in top.children() if isinstance(ch, QgsLayerTreeGroup)]
+    rank = lambda ch: GROUP_ORDER.index(ch.name()) if ch.name() in GROUP_ORDER else -1
+    want = sorted(kids, key=lambda ch: (rank(ch), kids.index(ch)))
+    if want == kids:
+        return
+    clones = [ch.clone() for ch in want]
+    for ch in kids:
+        top.removeChildNode(ch)
+    for c in clones:
+        top.addChildNode(c)

@@ -13,6 +13,7 @@ import os
 
 import numpy as np
 from osgeo import gdal, ogr, osr
+from scipy import ndimage
 
 from .. import burn, wbt
 from ..grid import NODATA, read, write_cog
@@ -21,7 +22,7 @@ gdal.UseExceptions()
 ogr.UseExceptions()
 
 NAME = "hydrology"
-VERSION = 2
+VERSION = 3
 DEFAULTS = {
     "extent": "buffer",           # "buffer" = window grown by buffer_m (within the DTM), "dtm" = whole DTM, "window"
     "buffer_m": 500,
@@ -30,7 +31,11 @@ DEFAULTS = {
     "inflows": [],                # [{name, x, y}] in the site CRS
     "snap_m": 3.0,
     "snap_min_m2": 500,           # snap inflow points to the nearest cell with at least this much draining to it
-    "flow_paths": [],             # [{path, layer?, names?, depth_m?, snap_m?}] lines seen carrying water
+    "flow_paths": [],
+    "fd8_exponent": 1.1,          # spreading flow: higher = less spreading
+    "spread_blur_m": 0.75,        # soften the spreading-flow wash (blur in log space)
+    "dtw_source_m2": 1000,        # depth to water: water gathers where at least this much drains (0.1 ha)
+    "dtw_smooth_m": 1.0,          # slope for depth to water from the DTM smoothed by this sigma             # [{path, layer?, names?, depth_m?, snap_m?}] lines seen carrying water
     "storm_mm": 50,
     "rain_mm_yr": [1800, 2500],
 }
@@ -45,9 +50,11 @@ def inputs(site):
 def _paths(site):
     d = os.path.join(site.out, NAME)
     w = os.path.join(d, "work")
-    p = {k: os.path.join(d, f"{k}.tif") for k in ["flow_acc_m2", "wetness", "hand", "dtm_breached"]}
+    p = {k: os.path.join(d, f"{k}.tif") for k in ["flow_acc_m2", "wetness", "hand", "dtm_breached",
+                                                   "spreading_flow_m2", "depth_to_water_m"]}
     p.update({k: os.path.join(w, f"{k}.tif") for k in ["dtm", "breached", "d8", "acc", "sca", "slope_deg",
-                                                      "twi", "streams", "hand_w"]})
+                                                      "twi", "streams", "hand_w", "fd8", "dtw_src",
+                                                      "dtw_cost", "dtw", "dtw_bl"]})
     p["gpkg"] = os.path.join(d, "hydrology.gpkg")
     p["dir"], p["work"] = d, w
     p["quicklook"] = os.path.join(site.out, "quicklook", "hydrology.png")
@@ -56,7 +63,8 @@ def _paths(site):
 
 def outputs(site):
     p = _paths(site)
-    return [p["flow_acc_m2"], p["wetness"], p["hand"], p["gpkg"], p["quicklook"]]
+    return [p["flow_acc_m2"], p["wetness"], p["hand"], p["spreading_flow_m2"], p["depth_to_water_m"],
+            p["gpkg"], p["quicklook"]]
 
 
 def _extent(site, mode, buffer_m=500):
@@ -137,6 +145,35 @@ def run(site, st):
     st.output(p["wetness"], "Wetness index (terrain shape, not soil moisture)", GROUP, style="wetness",
               visible=False, z=2)
 
+
+    st.step("spreading flow (FD8: water may split between several downhill cells)", 0.45)
+    wbt.run("FD8FlowAccumulation", wd, dem=p["breached"], output=p["fd8"], out_type="catchment area",
+            exponent=float(T["fd8_exponent"]))
+    fd8, fmask, _, _ = read(p["fd8"])
+    fmask |= zmask
+    lf = np.log10(np.clip(np.nan_to_num(fd8, nan=1.0), 1.0, None))
+    sig = float(T["spread_blur_m"]) / res
+    if sig > 0:
+        lf = ndimage.gaussian_filter(lf, sig)
+    write_cog(p["spreading_flow_m2"], (10 ** lf).astype("float32"), gt, wkt, mask=fmask)
+    st.output(p["spreading_flow_m2"], "Spreading flow (m² gathering here)", GROUP, style="spreading_flow",
+              visible=True, z=3)
+
+    src_m2 = float(T["dtw_source_m2"])
+    st.step(f"depth to water (rise above ground where {src_m2 / 1e4:g} ha or more gathers)", 0.5)
+    zf = np.where(zmask, np.nanmean(z), z)
+    zs = ndimage.gaussian_filter(zf, float(T["dtw_smooth_m"]) / res)
+    gy, gx = np.gradient(zs, res)
+    _plain_tif(p["dtw_cost"], np.where(zmask, NODATA, np.hypot(gx, gy)).astype("float32"), gt, wkt)
+    _plain_tif(p["dtw_src"], np.where(zmask, NODATA, (np.nan_to_num(acc, nan=0) >= src_m2)).astype("float32"),
+               gt, wkt)
+    wbt.run("CostDistance", wd, source=p["dtw_src"], cost=p["dtw_cost"], out_accum=p["dtw"], out_backlink=p["dtw_bl"])
+    dtw, dmask, _, _ = read(p["dtw"])
+    dmask |= zmask
+    write_cog(p["depth_to_water_m"], dtw, gt, wkt, mask=dmask)
+    st.output(p["depth_to_water_m"], "Depth to water (m above where water gathers)", GROUP, style="depth_to_water",
+              visible=True, z=2)
+
     thr = float(T["stream_threshold_m2"])
     st.step(f"drainage lines (from {thr / 1e4:g} ha)", 0.55)
     wbt.run("ExtractStreams", wd, flow_accum=p["acc"], output=p["streams"], threshold=thr, zero_background=True)
@@ -206,7 +243,7 @@ def run(site, st):
     out = None
     os.replace(tmp, p["gpkg"])
     st.output(p["gpkg"], "Drainage lines (width = area draining)", GROUP, style="drainage",
-              layer="drainage_lines", visible=True, z=5)
+              layer="drainage_lines", visible=False, z=5)
     if inflows:
         st.output(p["gpkg"], "Inflow catchments", GROUP, style="catchments", layer="catchments", visible=True, z=4)
         st.output(p["gpkg"], "Inflow points", GROUP, style="inflow_points", layer="inflow_points", visible=True, z=6)
@@ -214,7 +251,8 @@ def run(site, st):
     write_cog(p["dtm_breached"], np.nan_to_num(read(p["breached"])[0], nan=NODATA), gt, wkt, mask=zmask)
     st.step("quick-look image", 0.92)
     _quicklook(p, site, acc, gt)
-    for k in ["dtm", "breached", "acc", "sca", "slope_deg", "twi", "hand_w"]:
+    for k in ["dtm", "breached", "acc", "sca", "slope_deg", "twi", "hand_w", "fd8", "dtw_src", "dtw_cost", "dtw",
+              "dtw_bl"]:
         wbt.clean(p[k])
     st.step("hydrology finished", 1.0)
 
