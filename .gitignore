@@ -22,3 +22,6 @@ sites/*/
 *.aux.xml
 __pycache__/
 .DS_Store
+.pixi/
+.logs/
+*.tmp*

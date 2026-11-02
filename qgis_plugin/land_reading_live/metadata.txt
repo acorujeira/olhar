@@ -1,0 +1,11 @@
+[general]
+name=Land Reading Live
+qgisMinimumVersion=3.28
+qgisMaximumVersion=4.99
+supportsQt6=True
+description=Watch a land-reading harness run: layers appear and refresh as stages finish, with progress and log.
+about=Viewer only. The analysis runs in a separate process, so a run keeps going if QGIS closes, and QGIS stays responsive while it runs. Point the panel at a site's output folder (the one holding status.json and manifest.json).
+version=0.1.0
+author=A Corujeira
+email=noreply@acorujeira.pt
+experimental=True

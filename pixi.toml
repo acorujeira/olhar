@@ -1,0 +1,21 @@
+[workspace]
+name = "land-reading"
+description = "Reproducible landscape analysis for regenerative land design"
+channels = ["conda-forge"]
+platforms = ["osx-arm64", "linux-64"]
+
+[dependencies]
+python = "3.12.*"
+gdal = "*"
+numpy = "*"
+scipy = "*"
+shapely = "*"
+pyyaml = "*"
+matplotlib-base = "*"
+whitebox_tools = "*"
+pdal = "*"
+python-pdal = "*"
+
+[tasks]
+run = "python -m harness run"
+status = "python -m harness status"

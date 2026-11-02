@@ -1,0 +1,25 @@
+# One file per land. Relative paths resolve against this file's folder.
+# Keep real site folders outside the repository; this example is the template.
+
+name: example-land
+crs: EPSG:3763            # analysis CRS (metres). Portugal: EPSG:3763; Spain: ETRS89 / UTM 29N or 30N
+resolution_m: 0.5         # analysis grid
+output_dir: out
+
+# Either an explicit window [xmin, ymin, xmax, ymax] in the CRS above,
+# or a boundary file (gpkg, kml, kmz, geojson) plus a buffer.
+boundary: boundary.kml
+buffer_m: 150
+# analysis_window: [xmin, ymin, xmax, ymax]
+
+dtm:                      # one or more DTM tiles; mosaicked and resampled to the grid
+  - dtm/tile_a.tif
+  - dtm/tile_b.tif
+
+terrain:
+  smooth_sigma_m: 1.0     # slope, aspect, contours and TPI use the smoothed DTM
+  contour_interval_m: 0.5
+  contour_major_m: [1, 5]
+  slope_classes_pct: [5, 10, 20, 30, 50]
+  tpi_radius_m: 20
+  tpi_threshold_sd: 0.5
