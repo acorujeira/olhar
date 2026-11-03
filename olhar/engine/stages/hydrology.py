@@ -22,20 +22,22 @@ gdal.UseExceptions()
 ogr.UseExceptions()
 
 NAME = "hydrology"
-VERSION = 3
+VERSION = 4
 DEFAULTS = {
     "extent": "buffer",           # "buffer" = window grown by buffer_m (within the DTM), "dtm" = whole DTM, "window"
     "buffer_m": 500,
     "breach_dist_cells": 200,
+    "flat_increment_m": 0.0001,   # gradient given to filled flats and breach paths; must exceed float32
+                                  # spacing at the site's elevation (3e-5 m at 450 m), or flats come back
     "stream_threshold_m2": 5000,  # drainage lines start where 0.5 ha drains to a cell
     "inflows": [],                # [{name, x, y}] in the site CRS
     "snap_m": 3.0,
     "snap_min_m2": 500,           # snap inflow points to the nearest cell with at least this much draining to it
-    "flow_paths": [],
+    "flow_paths": [],             # [{path, layer?, names?, depth_m?, snap_m?}] lines seen carrying water
     "fd8_exponent": 1.1,          # spreading flow: higher = less spreading
     "spread_blur_m": 0.75,        # soften the spreading-flow wash (blur in log space)
     "dtw_source_m2": 1000,        # depth to water: water gathers where at least this much drains (0.1 ha)
-    "dtw_smooth_m": 1.0,          # slope for depth to water from the DTM smoothed by this sigma             # [{path, layer?, names?, depth_m?, snap_m?}] lines seen carrying water
+    "dtw_smooth_m": 1.0,          # slope for depth to water from the DTM smoothed by this sigma
     "storm_mm": 50,
     "rain_mm_yr": [1800, 2500],
 }
@@ -125,7 +127,7 @@ def run(site, st):
     wd = p["work"]
     st.step("breach depressions (least cost)", 0.1)
     wbt.run("BreachDepressionsLeastCost", wd, dem=p["dtm"], output=p["breached"],
-            dist=int(T["breach_dist_cells"]), fill=True)
+            dist=int(T["breach_dist_cells"]), fill=True, flat_increment=float(T["flat_increment_m"]))
     st.step("D8 flow directions and accumulation", 0.25)
     wbt.run("D8Pointer", wd, dem=p["breached"], output=p["d8"])
     wbt.run("D8FlowAccumulation", wd, input=p["d8"], output=p["acc"], out_type="catchment area", pntr=True)
