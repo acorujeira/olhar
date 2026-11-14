@@ -3,6 +3,7 @@
 The dock only reads two small JSON files every 1.5 s (status.json, manifest.json) and the
 modification times of listed outputs. All computing happens in the engine process.
 """
+import glob
 import json
 import os
 import signal
@@ -25,7 +26,7 @@ STAGES = [
 NEEDS_WBT = {"hydrology"}
 KEY = "olhar/key"
 OLD_KEYS = ("land_reading/key",)
-SITE_SETTING = "olhar/site"
+SITE_SETTING = "olhar/site"  # last site used anywhere; only a starting folder for Open…, never loaded on its own
 
 
 class OlharPlugin:
@@ -54,6 +55,14 @@ def _read_yaml(path):
     import yaml
     with open(path) as f:
         return yaml.safe_load(f) or {}
+
+
+def _out_dir(path, y=None):
+    """Output folder of a site.yaml (output_dir, relative to the yaml's folder)."""
+    y = _read_yaml(path) if y is None else y
+    base = os.path.dirname(os.path.abspath(path))
+    out = os.path.expanduser(str(y.get("output_dir", "out")))
+    return out if os.path.isabs(out) else os.path.normpath(os.path.join(base, out))
 
 
 def _alive(pid):
@@ -144,6 +153,7 @@ class OlharDock(QDockWidget):
         self.setWidget(w)
 
         QgsProject.instance().readProject.connect(self._on_read)
+        QgsProject.instance().cleared.connect(self._clear_site)
         self._from_project()
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.poll)
@@ -153,6 +163,7 @@ class OlharDock(QDockWidget):
         self.timer.stop()
         try:
             QgsProject.instance().readProject.disconnect(self._on_read)
+            QgsProject.instance().cleared.disconnect(self._clear_site)
         except Exception:
             pass
 
@@ -161,11 +172,49 @@ class OlharDock(QDockWidget):
 
     # ---- site
     def _from_project(self):
+        """Each project shows only its own site: the one saved in the project, or the one its
+        Olhar layers come from. A project with neither gets no site, so nothing loads into it."""
         path, ok = QgsProject.instance().readEntry("olhar", "site", "")
         if not (path and os.path.isfile(path)):
-            path = QgsSettings().value(SITE_SETTING, "") or ""
-        if path and os.path.isfile(path):
+            path = self._site_from_layers()
+        if path:
             self.set_site(path, save=False)
+        else:
+            self._clear_site()
+
+    def _site_from_layers(self):
+        """site.yaml behind Olhar layers already in this project (projects saved before the site entry)."""
+        for lyr in QgsProject.instance().mapLayers().values():
+            key = lyr.customProperty(KEY) or next((lyr.customProperty(o) for o in OLD_KEYS
+                                                   if lyr.customProperty(o)), None)
+            if not key:
+                continue
+            rel = os.path.normpath(str(key).split("|")[0])
+            src = os.path.normpath(lyr.source().split("|")[0])
+            if not src.endswith(os.sep + rel):
+                continue
+            out = src[: -len(rel) - 1]
+            base = os.path.dirname(out)
+            for c in [os.path.join(base, "site.yaml")] + sorted(glob.glob(os.path.join(base, "*.yaml"))):
+                try:
+                    if os.path.isfile(c) and _out_dir(c) == out:
+                        return c
+                except Exception:
+                    continue
+        return None
+
+    def _clear_site(self, *args):
+        self.site = self.site_name = self.out = self.pid = None
+        self.seen = {}
+        self.status_mtime = 0
+        self._last = None
+        self.window = self.crs = None
+        self.site_label.setText("No site in this project. Use New site… or Open….")
+        self.logbox.clear()
+        self.state.setText("")
+        self.bar.setValue(0)
+        self.run_btn.setEnabled(self._task is None)
+        self.stop_btn.setEnabled(False)
 
     def set_site(self, path, save=True):
         try:
@@ -174,10 +223,9 @@ class OlharDock(QDockWidget):
             QMessageBox.warning(self, "Olhar", f"Could not read {path}:\n{e}")
             return
         base = os.path.dirname(os.path.abspath(path))
-        out = os.path.expanduser(str(y.get("output_dir", "out")))
         self.site = os.path.abspath(path)
         self.site_name = y.get("name") or os.path.basename(base)
-        self.out = out if os.path.isabs(out) else os.path.normpath(os.path.join(base, out))
+        self.out = _out_dir(path, y)
         self.seen = {}
         self.status_mtime = 0
         self.pid = None
@@ -205,7 +253,8 @@ class OlharDock(QDockWidget):
                                                 Qgis.MessageLevel.Success, 6)
 
     def open_site(self):
-        start = os.path.dirname(self.site) if self.site else os.path.expanduser("~")
+        last = QgsSettings().value(SITE_SETTING, "") or ""
+        start = os.path.dirname(self.site or last) if (self.site or last) else os.path.expanduser("~")
         p, _ = QFileDialog.getOpenFileName(self, "Open Olhar site", start, "Olhar site (site.yaml *.yaml)")
         if p:
             self.set_site(p)
@@ -386,6 +435,11 @@ class OlharDock(QDockWidget):
             prev = self.seen.get(e["key"])
             if prev and prev[0] == m and QgsProject.instance().mapLayer(prev[1]):
                 continue
+            if prev is None:
+                found = self._adopt(e, path)
+                if found:  # saved in the project already: leave it where and as the user left it
+                    self.seen[e["key"]] = (m, found)
+                    continue
             old = prev[1] if prev and QgsProject.instance().mapLayer(prev[1]) else self._adopt(e, path)
             self._place(e, path, m, old)
 
