@@ -2,7 +2,7 @@
 
 A QGIS plugin for reading a piece of land. Give it a boundary and a terrain model, press Run, and it builds maps of how the land works: terrain, where water goes, and (coming) canopy, microclimate and planting opportunity, from public LiDAR and open data.
 
-*Olhar* is Portuguese for a long, careful look. The plugin gives the reading and leaves the design to people: a steward, a permaculture teacher or a hydrologist reads the maps and draws the conclusions.
+*Olhar* is Portuguese for "to look". The plugin gives the reading and leaves the design to people: a steward, a permaculture teacher or a hydrologist reads the maps and draws the conclusions.
 
 Made at [A Corujeira](https://lab.acorujeira.pt), an off-grid land project in northern Portugal, where it grew out of a set of water maps.
 
