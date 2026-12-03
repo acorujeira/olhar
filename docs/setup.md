@@ -14,7 +14,7 @@ Olhar works without the other two. Claude and the MCP make it much easier to sty
 
 1. On the [Olhar GitHub page](https://github.com/acorujeira/olhar), click **Code > Download ZIP** and unzip it.
 2. In QGIS, open **Settings > User Profiles > Open Active Profile Folder**. Go into `python`, then `plugins` (create `plugins` if it isn't there).
-3. Copy the `olhar` folder from the unzipped download into `plugins`. Copy only that inner folder, not the whole download.
+3. The download unzips to a folder called `olhar-main`. Copy the `olhar` folder inside it into `plugins`. Copy only that inner folder, not `olhar-main` itself.
 4. Restart QGIS. Open **Plugins > Manage and Install Plugins > Installed** and tick **Olhar**. If you can't see it, go to the **Settings** tab there, tick **Show also experimental plugins**, and look again.
 5. The Olhar panel appears on the right. If it doesn't, use **View > Panels > Olhar**.
 
