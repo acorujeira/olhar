@@ -32,7 +32,7 @@ For development, link the `olhar/` folder into your QGIS profile's `python/plugi
 
 ## Status
 
-Early and experimental. The plan is in [docs/plan.md](docs/plan.md); the water-map scripts it grew from are in `legacy/`.
+Early and experimental (version 0.2). Terrain and Water work; canopy, microclimate and planting stages are planned. Issues and ideas are welcome on GitHub.
 
 ## Data
 

@@ -26,3 +26,7 @@ __pycache__/
 .logs/
 *.tmp*
 *.bak*
+
+# Kept locally, not published (full history on branch full-history)
+legacy/
+docs/plan.md
