@@ -52,7 +52,7 @@ It can't show terraces, paths, small gullies, or exactly where a swale should go
 ## 3. Install the QGIS MCP
 
 1. In QGIS, open **Plugins > Manage and Install Plugins**, search for **QGIS MCP** and install it.
-2. Restart QGIS. In the QGIS MCP panel, click **Start Server**. Do this each time you open QGIS and want Claude to connect.
+2. Restart QGIS. In the QGIS MCP toolbar button's menu, tick **Auto-start on startup** so the server starts whenever QGIS opens, then click **Start Server** this first time.
 3. Install **uv**, which runs the other half of the bridge. Open **Terminal** and paste:
 
    ```
@@ -97,7 +97,7 @@ Some things to ask once Olhar has run:
 - *"How much water could the catchment above my land send down in a 50 mm storm?"*
 - *"Make an A3 print layout with the boundary, contours and drainage lines, and export a PDF."*
 
-QGIS freezes while Claude runs code in it, usually for a few seconds. Save the project often. If Claude can't reach QGIS, check that **Start Server** is on in the QGIS MCP panel.
+QGIS freezes while Claude runs code in it, usually for a few seconds. Save the project often. If Claude can't reach QGIS, click **Start Server** in the QGIS MCP panel.
 
 ## Troubleshooting
 
