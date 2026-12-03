@@ -14,7 +14,7 @@ ogr.UseExceptions()
 
 
 def read_lines(site, specs):
-    """[{path, layer?, names?, depth_m?, snap_m?}] -> list of (name, [(x, y)...], depth, snap)."""
+    """[{path, layer?, names?, exclude?, where?, depth_m?, snap_m?}] -> list of (name, [(x, y)...], depth, snap)."""
     dst = osr.SpatialReference()
     dst.SetFromUserInput(site.crs)
     dst.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
@@ -29,10 +29,15 @@ def read_lines(site, specs):
             src.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
             tr = osr.CoordinateTransformation(src, dst)
         names = spec.get("names")
+        exclude = set(str(x) for x in (spec.get("exclude") or []))
         field = spec.get("name_field", "name")
+        if spec.get("where"):
+            lyr.SetAttributeFilter(spec["where"])
         for f in lyr:
             nm = f.GetField(field) if field in f.keys() else str(f.GetFID())
             if names and nm not in names:
+                continue
+            if exclude and (str(nm) in exclude or str(f.GetFID()) in exclude):
                 continue
             g = f.GetGeometryRef()
             if g is None:
@@ -43,8 +48,9 @@ def read_lines(site, specs):
             g.FlattenTo2D()
             parts = [g.GetGeometryRef(i) for i in range(g.GetGeometryCount())] if g.GetGeometryCount() else [g]
             for part in parts:
+                opts = {k: spec[k] for k in ("grade", "bank_m") if k in spec}
                 out.append((nm, part.GetPoints() or [], float(spec.get("depth_m", 0.3)),
-                            float(spec.get("snap_m", 3.0))))
+                            float(spec.get("snap_m", 3.0)), opts))
         ds = None
     return out
 
@@ -82,7 +88,10 @@ def burn(z, zmask, gt, lines, log=None):
     h, w = z.shape
     res = gt[1]
     burned = np.zeros(z.shape, bool)
-    for nm, pts, depth, snap in lines:
+    z0 = z.copy()   # ground before any burning, for contour-channel heights
+    for line in lines:
+        nm, pts, depth, snap = line[:4]
+        opts = line[4] if len(line) > 4 else {}
         if len(pts) < 2:
             continue
         r = max(1, int(round(snap / res)))
@@ -107,6 +116,35 @@ def burn(z, zmask, gt, lines, log=None):
         jj = np.array([c[1] for c in chain])
         # profile along the chain = lowest ground of the snapped cells, smoothed lightly so the
         # connecting cells (which may sit on a bank) don't make a dam
+        if opts.get("grade") is not None:
+            # contour channel (levada): the ground model can't see a narrow channel under trees, so
+            # give it a steady fall from its higher end, set it in, and raise a small bank on both
+            # sides so routed water stays in it until its end (Eska 30 Nov: levadas run almost on contour)
+            lo2 = np.array([np.median(z0[max(0, i - 1):i + 2, max(0, j - 1):j + 2]) for i, j in chain], float)
+            m = max(1, int(round(3.0 / res)))
+            if np.median(lo2[-m:]) > np.median(lo2[:m]):
+                chain, lo2 = chain[::-1], lo2[::-1]
+                ii, jj = ii[::-1], jj[::-1]
+            dist = np.concatenate([[0.0], np.cumsum(np.hypot(np.diff(ii), np.diff(jj)) * res)])
+            new = np.median(lo2[:m]) - depth - float(opts["grade"]) * dist
+            done = burned[ii, jj]
+            z[ii, jj] = np.where(done, np.minimum(z[ii, jj], new), new)
+            bank = float(opts.get("bank_m", 0.3))
+            inchain = set(chain)
+            tail = max(2, int(round(1.0 / res)))
+            for n, (i, j) in enumerate(chain[:-tail]):
+                for di in (-1, 0, 1):
+                    for dj in (-1, 0, 1):
+                        c = (i + di, j + dj)
+                        if c in inchain or not (0 <= c[0] < h and 0 <= c[1] < w) or zmask[c] or burned[c]:
+                            continue
+                        z[c] = max(z[c], new[n] + bank)
+            burned[ii, jj] = True
+            if log:
+                log(f"  contour channel '{nm}': {len(chain)} cells, {dist[-1]:.0f} m, from {np.median(lo2[:m]):.2f} m "
+                    f"falling {float(opts['grade']) * 100:g}% (ground along it ranged "
+                    f"{lo2.min():.2f} to {lo2.max():.2f} m), bank {bank:g} m")
+            continue
         prof = z[ii, jj].astype(float)
         k = max(1, int(round(2.0 / res)))
         lo = np.array([prof[max(0, n - k):n + k + 1].min() for n in range(len(prof))])
