@@ -18,11 +18,17 @@ Made at [A Corujeira](https://lab.acorujeira.pt), an off-grid land project in no
 | Stage | Gives |
 |---|---|
 | Terrain | DTM on the analysis grid, hillshade, slope and slope classes, aspect, contours, valleys and ridges |
-| Water | Flow accumulation, drainage lines with the area draining to them, wetness index, height above nearest drainage, catchments for inflow points with storm volumes |
+| Water | Flow accumulation, spreading flow, drainage lines with the area draining to them, wetness index, height above nearest drainage, depth to water, catchments for inflow points with storm volumes. Known flow paths (roads, levadas) and surveyed springs can be added to guide it |
 
-## Install (development)
+## Terrain data
 
-Link or copy the `olhar/` folder into your QGIS profile's `python/plugins/` folder and enable Olhar in the plugin manager. The engine can also run on its own: `pixi run python -m olhar.engine run path/to/site.yaml`.
+Olhar reads any bare-earth terrain model (DTM) you add to QGIS: national LiDAR, a drone survey, a GNSS-derived surface. For land with none, **New site…** can download the free global Copernicus GLO-30 model (about 30 m) for the land and its surroundings, and sets coarser contours and wider windows to suit it. It shows the shape of the land and its catchments, not design-level detail.
+
+## Install
+
+See **[docs/setup.md](docs/setup.md)**: installing Olhar, reading a first piece of land, and connecting Claude to QGIS through the QGIS MCP.
+
+For development, link the `olhar/` folder into your QGIS profile's `python/plugins/` folder instead of copying it. The engine also runs on its own: `pixi run python -m olhar.engine run path/to/site.yaml`.
 
 ## Status
 
@@ -30,7 +36,7 @@ Early and experimental. The plan is in [docs/plan.md](docs/plan.md); the water-m
 
 ## Data
 
-No site data lives in this repository. Public datasets keep their own licences (Portuguese DGT terrain and LiDAR data: CC BY 4.0, credit "Informação geográfica cedida pela Direção-Geral do Território").
+No site data lives in this repository. Public datasets keep their own licences: Portuguese DGT terrain and LiDAR data are CC BY 4.0 (credit "Informação geográfica cedida pela Direção-Geral do Território"); Copernicus DEM GLO-30 is © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA.
 
 ## Licence
 

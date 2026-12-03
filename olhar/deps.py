@@ -62,7 +62,9 @@ def _candidates():
               os.path.join(exe_dir, "python.exe"), os.path.join(exe_dir, "python3.exe")]
     else:
         c += [os.path.join(exe_dir, f"python{v}"), os.path.join(exe_dir, "python3"), os.path.join(exe_dir, "python"),
-              os.path.join(sys.prefix, "bin", f"python{v}"), os.path.join(sys.prefix, "bin", "python3")]
+              os.path.join(sys.prefix, "bin", f"python{v}"), os.path.join(sys.prefix, "bin", "python3"),
+              # QGIS 3 macOS bundles keep Python under Contents/MacOS/bin
+              os.path.join(exe_dir, "bin", f"python{v}"), os.path.join(exe_dir, "bin", "python3")]
     for name in (f"python{v}", "python3", "python"):
         w = shutil.which(name)
         if w:
